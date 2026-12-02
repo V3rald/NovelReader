@@ -56,41 +56,67 @@ class Sidebar(QWidget):
 class ContentArea(QWidget):
     def __init__(self, reader: PDFReader):
         super().__init__()
+        self.reader = reader
+        self.current_page = 1
         self.setStyleSheet(f"background-color: {DARK_BG};")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(64, 32, 64, 32)
-        layout.setSpacing(8)
+        self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(64, 32, 64, 32)
+        self.layout_.setSpacing(8)
 
         if reader is None:
             return
 
-        title = QLabel(reader.title)
-        title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 30px; font-weight: bold;")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
+        self.title_label = QLabel(reader.title)
+        self.title_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 30px; font-weight: bold;")
+        self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.layout_.addWidget(self.title_label)
 
-        chapter = QLabel(reader.chapters[4]["title"] if reader.chapters else "")
-        chapter.setStyleSheet(f"color: {ACCENT}; font-size: 15px;")
-        chapter.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(chapter)
+        self.chapter_label = QLabel("")
+        self.chapter_label.setStyleSheet(f"color: {ACCENT}; font-size: 15px;")
+        self.chapter_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.layout_.addWidget(self.chapter_label)
 
-        layout.addSpacing(8)
+        self.layout_.addSpacing(8)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("border: none;")
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setStyleSheet("""
+            QScrollArea { border: none; }
+            QScrollBar:vertical { width: 0px; }
+        """)
 
-        raw_text = reader.get_page_text(8)
+        self.text_label = QLabel()
+        self.text_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 20px; background-color: {DARK_BG}; padding-top: 16px; padding-bottom: 16px;")
+        self.text_label.setWordWrap(True)
+        self.text_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+
+        self.scroll.setWidget(self.text_label)
+        self.layout_.addWidget(self.scroll)
+
+        self.load_page(1)
+
+    def load_page(self, page_number):
+        if self.reader is None:
+            return
+        self.current_page = max(1, min(page_number, self.reader.get_page_count()))
+        raw_text = self.reader.get_page_text(self.current_page)
         cleaned_text = "\n".join(line for line in raw_text.splitlines() if line.strip())
+        self.text_label.setText(cleaned_text)
+        self.scroll.verticalScrollBar().setValue(0)
 
-        text_label = QLabel(cleaned_text)
-        text_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 20px; background-color: {DARK_BG}; padding-top: 16px; padding-bottom: 16px;")
-        text_label.setWordWrap(True)
-        text_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+        chapter_title = ""
+        for ch in reversed(self.reader.chapters):
+            if self.current_page >= ch["page"]:
+                chapter_title = ch["title"]
+                break
+        self.chapter_label.setText(chapter_title)
 
-        scroll.setWidget(text_label)
-        layout.addWidget(scroll)
+    def next_page(self):
+        self.load_page(self.current_page + 1)
+
+    def prev_page(self):
+        self.load_page(self.current_page - 1)
 
 
 class MainWindow(QMainWindow):
@@ -101,9 +127,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(f"background-color: {SIDEBAR_BG};")
 
         novels = [f for f in os.listdir("novels") if f.endswith(".pdf")]
-        reader = None
-        if novels:
-            reader = PDFReader(f"novels/{novels[0]}")
+        self.reader = PDFReader(f"novels/{novels[0]}") if novels else None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -113,7 +137,22 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
 
         layout.addWidget(Sidebar())
-        layout.addWidget(ContentArea(reader))
+
+        self.content_area = ContentArea(self.reader)
+        layout.addWidget(self.content_area)
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        scroll_bar = self.content_area.scroll.verticalScrollBar()
+
+        if key == Qt.Key.Key_Down:
+            scroll_bar.setValue(scroll_bar.value() + 40)
+        elif key == Qt.Key.Key_Up:
+            scroll_bar.setValue(scroll_bar.value() - 40)
+        elif key == Qt.Key.Key_Right:
+            self.content_area.next_page()
+        elif key == Qt.Key.Key_Left:
+            self.content_area.prev_page()
 
 
 def main():
@@ -122,6 +161,8 @@ def main():
 
     window = MainWindow()
     window.show()
+
+    window.setFocus()
 
     sys.exit(app.exec())
 
