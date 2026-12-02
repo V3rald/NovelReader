@@ -59,21 +59,35 @@ class ContentArea(QWidget):
         self.setStyleSheet(f"background-color: {DARK_BG};")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 32, 32, 32)
-        layout.setSpacing(16)
+        layout.setContentsMargins(64, 32, 64, 32)
+        layout.setSpacing(8)
+
+        if reader is None:
+            return
 
         title = QLabel(reader.title)
-        title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 24px; font-weight: bold;")
+        title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 30px; font-weight: bold;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
+
+        chapter = QLabel(reader.chapters[4]["title"] if reader.chapters else "")
+        chapter.setStyleSheet(f"color: {ACCENT}; font-size: 15px;")
+        chapter.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(chapter)
+
+        layout.addSpacing(8)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setStyleSheet("border: none;")
 
-        text_label = QLabel(reader.get_page_text(7))
-        text_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13px; background-color: {DARK_BG};")
+        raw_text = reader.get_page_text(8)
+        cleaned_text = "\n".join(line for line in raw_text.splitlines() if line.strip())
+
+        text_label = QLabel(cleaned_text)
+        text_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 20px; background-color: {DARK_BG}; padding-top: 16px; padding-bottom: 16px;")
         text_label.setWordWrap(True)
-        text_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+        text_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
         scroll.setWidget(text_label)
         layout.addWidget(scroll)
@@ -83,11 +97,13 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("NovelReader")
-        self.resize(1100, 650)
+        self.resize(1280, 760)
         self.setStyleSheet(f"background-color: {SIDEBAR_BG};")
 
         novels = [f for f in os.listdir("novels") if f.endswith(".pdf")]
-        reader = PDFReader(f"novels/{novels[0]}")
+        reader = None
+        if novels:
+            reader = PDFReader(f"novels/{novels[0]}")
 
         central = QWidget()
         self.setCentralWidget(central)
