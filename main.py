@@ -1,8 +1,13 @@
 import sys
+import os
+
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget,
-    QHBoxLayout, QVBoxLayout, QLabel, QPushButton
+    QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QScrollArea
 )
+
+from pdf_reader import PDFReader
 
 DARK_BG = "#0d1117"
 SIDEBAR_BG = "#13181f"
@@ -48,12 +53,41 @@ class Sidebar(QWidget):
         layout.addStretch()
 
 
+class ContentArea(QWidget):
+    def __init__(self, reader: PDFReader):
+        super().__init__()
+        self.setStyleSheet(f"background-color: {DARK_BG};")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setSpacing(16)
+
+        title = QLabel(reader.title)
+        title.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 24px; font-weight: bold;")
+        layout.addWidget(title)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("border: none;")
+
+        text_label = QLabel(reader.get_page_text(7))
+        text_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13px; background-color: {DARK_BG};")
+        text_label.setWordWrap(True)
+        text_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        scroll.setWidget(text_label)
+        layout.addWidget(scroll)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("NovelReader")
         self.resize(1100, 650)
         self.setStyleSheet(f"background-color: {SIDEBAR_BG};")
+
+        novels = [f for f in os.listdir("novels") if f.endswith(".pdf")]
+        reader = PDFReader(f"novels/{novels[0]}")
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -63,10 +97,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
 
         layout.addWidget(Sidebar())
-
-        content = QWidget()
-        content.setStyleSheet(f"background-color: {DARK_BG};")
-        layout.addWidget(content)
+        layout.addWidget(ContentArea(reader))
 
 
 def main():
