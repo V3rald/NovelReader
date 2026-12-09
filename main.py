@@ -1,5 +1,6 @@
 import sys
 import os
+import threading
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
@@ -8,6 +9,8 @@ from PyQt6.QtWidgets import (
 )
 
 from pdf_reader import PDFReader
+from tts import TTSEngine
+from text_utils import clean_page_text
 
 DARK_BG = "#0d1117"
 SIDEBAR_BG = "#13181f"
@@ -67,6 +70,28 @@ class ContentArea(QWidget):
         if reader is None:
             return
 
+        self.tts = None
+        self.reading = False
+
+        self.read_button = QPushButton("Read")
+        self.read_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.read_button.setStyleSheet(f"""
+            QPushButton {{
+                color: {ACCENT};
+                border: 1px solid {ACCENT};
+                border-radius: 6px;
+                padding: 8px 16px;
+                font-size: 14px;
+            }}
+            QPushButton:hover {{ background-color: #1e2530; }}
+        """)
+        self.read_button.clicked.connect(self.toggle_reading)
+        self.layout_.addWidget(self.read_button, alignment=Qt.AlignmentFlag.AlignCenter)
+
+
+
+
+
         self.title_label = QLabel(reader.title)
         self.title_label.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 30px; font-weight: bold;")
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -101,9 +126,12 @@ class ContentArea(QWidget):
             return
         self.current_page = max(1, min(page_number, self.reader.get_page_count()))
         raw_text = self.reader.get_page_text(self.current_page)
-        cleaned_text = "\n".join(line for line in raw_text.splitlines() if line.strip())
+        cleaned_text = clean_page_text(raw_text)
         self.text_label.setText(cleaned_text)
         self.scroll.verticalScrollBar().setValue(0)
+
+        self.current_text = cleaned_text
+        self.stop_reading()
 
         chapter_title = ""
         for ch in reversed(self.reader.chapters):
@@ -117,6 +145,29 @@ class ContentArea(QWidget):
 
     def prev_page(self):
         self.load_page(self.current_page - 1)
+
+    def toggle_reading(self):
+        if self.reading:
+            self.stop_reading()
+        else:
+            self.start_reading()
+
+    def start_reading(self):
+        self.reading = True
+        self.read_button.setText("Stop")
+        threading.Thread(target=self._read_worker, args=(self.current_text,), daemon=True).start()
+
+    def _read_worker(self, text):
+        if self.tts is None:
+            self.tts = TTSEngine()
+        self.tts.speak(text)
+
+    def stop_reading(self):
+        self.reading = False
+        if self.tts:
+            self.tts.stop()
+        if hasattr(self, "read_button"):
+            self.read_button.setText("Read")
 
 
 class MainWindow(QMainWindow):
